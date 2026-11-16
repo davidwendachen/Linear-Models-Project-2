@@ -196,7 +196,7 @@ We examine two potential interactions: the interaction between treatment assignm
 
 In both graphs of Figure 4, patients taking Drug A alone lost CD4 cells on average, Drug B alone and Drugs A + C gained a moderate amount, and Drugs A + B gained the most. Symptomatic patients gained slightly less than asymptomatic patients on every treatment, and patients with prior HIV therapy gained less than those without it, regardless of treatment. Since the lines are roughly parallel, the advantage of each treatment over Drug A alone appears similar across symptom and prior therapy groups. This shows that these interactions may be weak. The one exception to this is Drugs A + C, which gained almost nothing among patients with 1–52 weeks of prior therapy.
 
-Since these interactions directly address our research questions, we test them formally with partial F-tests in Section 3.
+Since these interactions directly address our research questions, we test them formally with partial F-tests in Sections 3 and 4.
 
 # 3. Methods
 
@@ -206,7 +206,7 @@ We applied a natural logarithm transformation to follow-up CD4 counts after addi
 
 To investigate whether treatment effectiveness differed by baseline symptom status or prior HIV therapy, we fitted two additional models that separately included interactions between treatment assignment and each characteristic. We compared these models against the main week-20 regression using partial F-tests, where the null hypothesis was that the additional interaction terms provided no improvement in model fit. These conventional tests assume constant residual variance. Because our diagnostics suggested otherwise, we also performed joint F-tests using HC3-robust standard errors as a sensitivity check. Both approaches led to the same conclusions. We also tested the overall contribution of treatment assignment and retained the simpler additive model when the interaction tests did not provide convincing evidence of effect modification.
 
-For longer-term response, we fitted the same ANCOVA specification with CD4 count at 96 weeks as the response. We used the logarithm of week-96 CD4 count after adding one because two observed week-96 CD4 values equal zero, and an unmodified logarithm of week-96 CD4 count model would fail. This analysis includes the 1,339 patients with observed week-96 CD4 measurements. Because 797 patients lack week-96 CD4 measurements, and observation is associated with treatment discontinuation, this complete-case model is exploratory and cannot establish sustained benefit for everyone originally randomized. As a sensitivity check, we repeated the week-96 model using the 1,337 strictly positive observed values.
+For longer-term response, we fitted the same ANCOVA specification with CD4 count at 96 weeks as the response. We used the logarithm of week-96 CD4 count after adding one because two observed week-96 CD4 values equal zero, and an unmodified logarithm of week-96 CD4 count model would fail. This analysis includes the 1,339 patients with observed week-96 CD4 measurements. Because 797 patients lack week-96 CD4 measurements, and observation is associated with treatment discontinuation, this complete-case model is exploratory and cannot establish sustained benefit for everyone originally randomized. We also tested whether week-96 treatment differences varied by baseline symptom status, using the same partial F-test and HC3-robust check. As a sensitivity check, we repeated the week-96 model using the 1,337 strictly positive observed values.
 
 ```{r}
 #| label: model-hiv-ancova
@@ -262,6 +262,10 @@ robust_joint <- function(model, terms) {
 robust_symp <- robust_joint(mod_symp, ":")
 robust_hist <- robust_joint(mod_hist, ":")
 
+mod_96_symp <- update(mod_96, . ~ . + arm:symptom_f)
+test_96_symp <- anova(mod_96, mod_96_symp)
+robust_96_symp <- robust_joint(mod_96_symp, ":")
+
 stopifnot(nobs(mod_20) == 2136, nobs(mod_96) == 1339,
           nobs(mod_96_positive) == 1337)
 
@@ -302,13 +306,13 @@ par(oldpar)
 
 ```
 
-The regression diagnostics indicated departures from constant residual variance in both models, despite the logarithmic transformation. The week-96 model also exhibited more substantial departures from normality, particularly in the lower tail. We therefore used HC3-robust standard errors and confidence intervals for coefficient inference. However, these adjustments do not eliminate potential model misspecification or the selection bias associated with missing week-96 measurements.
+The regression diagnostics from Figure 5 indicated departures from constant residual variance in both models, despite the logarithmic transformation. The week-96 model also exhibited more substantial departures from normality, particularly in the lower tail. We therefore used HC3-robust standard errors and confidence intervals for coefficient inference. However, these adjustments do not eliminate potential model misspecification or the selection bias associated with missing week-96 measurements.
 
 # 4. Results
 
 ## 4.1. Week-20 treatment effectiveness
 
-The adjusted week-20 model showed a significant overall treatment difference, F(3, 2123) = 36.52, p < 0.001. Relative to Drug A alone, the adjusted geometric mean of week-20 CD4 count after adding one was 22.1% higher with Drugs A + B (HC3-robust 95% CI: 17.2% to 27.1%), 12.8% higher with Drugs A + C (95% CI: 8.7% to 17.0%), and 13.1% higher with Drug B alone (95% CI: 8.9% to 17.5%). For typical positive CD4 counts, these approximate relative differences in CD4 levels. The model explained 43.6% of the variation in the transformed outcome (R² = 0.436).
+The adjusted week-20 model showed a significant overall treatment difference, F(3, 2123) = 36.52, p < 0.001. From Table 2, we see that relative to Drug A alone, the adjusted geometric mean of week-20 CD4 count after adding one was 22.1% higher with Drugs A + B (HC3-robust 95% CI: 17.2% to 27.1%), 12.8% higher with Drugs A + C (95% CI: 8.7% to 17.0%), and 13.1% higher with Drug B alone (95% CI: 8.9% to 17.5%). For typical positive CD4 counts, these approximate relative differences in CD4 levels. The model explained 43.6% of the variation in the transformed outcome (R² = 0.436). The full model estimates is shown in Table 1.
 
 Drugs A + B produced the largest estimated short-term response. Additional HC3-robust pairwise comparisons confirmed that it significantly outperformed both Drugs A + C and Drug B alone (both p < 0.001). Thus, Drugs A + B demonstrated the strongest short-term immune response, although this does not establish its superiority for long-term clinical outcomes.
 
@@ -351,7 +355,7 @@ bind_rows(
 
 ## 4.2. Do treatment effects depend on prior therapy or disease stage?
 
-We tested whether treatment effectiveness differed by baseline symptom status or prior HIV therapy. Adding treatment-by-symptom interactions did not significantly improve the week-20 model, F(3, 2120) = 0.24, p = 0.868. Similarly, adding treatment-by-prior-therapy interactions did not improve model fit, F(6, 2117) = 0.58, p = 0.749. HC3-robust joint tests supported these conclusions, with p-values of 0.891 and 0.746, respectively.
+We tested whether treatment effectiveness differed by baseline symptom status or prior HIV therapy. Adding treatment-by-symptom interactions did not significantly improve the week-20 model, F(3, 2120) = 0.24, p = 0.868. Table 3 shows that adding treatment-by-prior-therapy interactions also did not improve model fit, F(6, 2117) = 0.58, p = 0.749. HC3-robust joint tests supported these conclusions, with p-values of 0.891 and 0.746, respectively.
 
 We therefore retained the simpler model without interactions. Although prior therapy and symptom status may predict overall immune response, we found insufficient evidence that they changed the relative effectiveness of the four treatments.
 
