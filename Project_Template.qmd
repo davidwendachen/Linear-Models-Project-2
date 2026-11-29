@@ -13,6 +13,10 @@ format:
     fig-align: center
     fig-width: 6
     fig-height: 3
+execute:
+  echo: false
+  message: false
+  warning: false
 editor: source
 ---
 
@@ -21,15 +25,14 @@ library(tidyverse)
 library(gt)
 library(gtsummary)
 library(patchwork)
-library(GGally)
 arm_cols <- c("#0072B2", "#D55E00", "#009E73", "#CC79A7")
 ```
 
 # 1. Introduction
 
-Advances in HIV treatment have improved immune response and reduced disease progression, but treatment effectiveness may vary by disease stage and prior drug exposure. This study compares four randomized regimens: Drug A alone, Drug B alone, Drugs A + B, and Drugs A + C. We investigate which regimen produces the strongest short-term CD4 response, whether treatment differences depend on prior HIV therapy or baseline symptoms, and whether differences remain evident at 96 weeks.
+Advances in HIV treatment have improved immune response and reduced disease progression, but treatment effectiveness may vary by disease stage and prior drug exposure. This study compares four randomized regimens: Drug A alone, Drug B alone, Drugs A + B, and Drugs A + C. We investigate which regimen produces the strongest short-term CD4 improvement, whether relative treatment effectiveness depends on prior therapy or baseline disease severity, and whether differences remain at 96 weeks among patients with observed follow-up.
 
-We analyze data from a randomized clinical trial of 2,139 patients. Using multiple linear regression (ANCOVA), we analyze how treatment assignment relates to short-term and longer-term immune response, while evaluating whether treatment effects differ by prior HIV therapy and disease stage. We expected combination therapy to produce greater immune improvement than Drug A alone, although prior treatment exposure and disease severity could influence the response. Our results show that all three alternatives produced significantly higher week-20 CD4 counts than Drug A alone, with Drugs A + B performing best. We found no statistically significant evidence that treatment differences depended on baseline symptoms or prior HIV therapy. All three alternatives also showed higher adjusted CD4 outcomes at week 96 among patients with observed measurements, although substantial missingness limits conclusions about sustained benefits.
+We analyze data from a randomized clinical trial of 2,139 patients. Using multiple linear regression (ANCOVA), we analyze how treatment assignment relates to short-term and longer-term changes in CD4 count, while evaluating whether treatment effects differ by prior HIV therapy and disease stage. We expected combination therapy to produce greater immune improvement than Drug A alone, although prior treatment exposure and disease severity could influence the response. Our results show that all three alternatives produced significantly larger CD4 increases than Drug A alone at 20 weeks, with Drugs A + B performing best. We found no statistically significant evidence that treatment differences depended on baseline symptoms or prior HIV therapy. All three alternatives also showed greater adjusted CD4 improvement than Drug A alone among patients observed at week 96, although missing measurements limit conclusions about sustained benefits.
 
 # 2. Data
 
@@ -43,81 +46,86 @@ hiv <- hiv %>%
   mutate(arm = factor(treat2, 0:3, c("Drug A alone", "Drugs A + B", "Drugs A + C", "Drug B alone")),
          history = factor(hist2, 1:3, c("None", "1-52 weeks", "> 52 weeks")),
          symptom_f = factor(symptom, 0:1, c("Asymptomatic", "Symptomatic")),
-         cd4_change = cd4.20 - cd4)
+         stage = cut(cd4, c(-Inf, 199, 499, Inf),
+                     c("Below 200", "200-499", "500 or above")),
+         cd4_change = cd4.20 - cd4,
+         cd4_change96 = cd4.96 - cd4)
 ```
 
 The data come from a randomized clinical trial of adults infected with HIV whose CD4 cell counts were between 200 and 500 cells/mm$^3$ at entry, and were provided to us in the Statistics 36-617 class by Kathryn Roeder. Patients were randomly assigned to one of four treatment groups: Drug A alone, Drug B alone, Drugs A and B together, or Drugs A and C together.
 
 The dataset contains 27 variables on 2,139 patients, with one row per patient. Most variables describe patients at the start of the study (baseline), such as age, prior HIV therapy, and symptoms. CD4 cell counts were recorded at baseline, 20 weeks, and 96 weeks, and CD8 cell counts at baseline and 20 weeks. The remaining variables describe events during follow-up, such as whether a patient stopped treatment early or experienced a serious clinical event.
 
-CD4 cells are white blood cells that fight infection, and their count measures how well the immune system is functioning, with a normal range of about 500 to 1,500 cells/mm$^3$. Baseline CD4 counts in our data range from 70 to 1,199 cells/mm$^3$, excluding three recorded values of 0 that we address in Section 2.2. Our main covariate of interest is the treatment group, and our response variable is the CD4 cell counts at 20 weeks, which measures patients' immune response to early treatment. Other variables that could affect a patient’s response include baseline CD4 and CD8 counts, symptoms at baseline, length of prior HIV therapy, prior use of HIV drugs other than Drug A, Karnofsky score which measures a patient’s ability to carry out basic activities, age, and race.
+CD4 cells are white blood cells that fight infection, and their count measures how well the immune system is functioning, with a normal range of about 500 to 1,500 cells/mm$^3$. CD8 cells are a different type of white blood cell that kill infected cells, and their counts are often higher in people with HIV. Baseline CD4 counts in our data range from 70 to 1,199 cells/mm$^3$, excluding three recorded values of 0 that we address in Section 2.2. Our main covariate of interest is the treatment group, and our response variable is the change in CD4 count from baseline to 20 weeks, which measures patients' immune response to early treatment. Other variables that could affect a patient’s response include baseline CD4 and CD8 counts, symptoms at baseline, length of prior HIV therapy, prior use of HIV drugs other than Drug A, Karnofsky score which measures a patient’s ability to carry out basic activities, age, gender, weight, and race.
 
-Baseline CD4 and CD8 counts are measured in cells per cubic millimeter, age in years, and Karnofsky score on a scale from 0 to 100. Previous HIV therapy is categorized as none, 1–52 weeks, or more than 52 weeks, while prior use of HIV drugs other than Drug A is recorded as yes or no. Race is recorded as white or non-white. We also calculated the change in CD4 count by subtracting each patient's baseline measurement from their week-20 measurement.
+Baseline CD4 and CD8 counts are measured in cells per cubic millimeter, age in years, weight in kilograms, and Karnofsky score on a scale from 0 to 100, where 100 means normal functioning and lower scores mean greater impairment. Previous HIV therapy is categorized as none, 1–52 weeks, or more than 52 weeks, while prior use of HIV drugs other than Drug A and use of Drug A in the 30 days before the study are both recorded as yes or no. Race is recorded as white or non-white. To explore disease severity, we grouped baseline CD4 below 200, from 200 to 499, and at least 500 cells/mm$^3$; higher baseline CD4 generally reflects less advanced immune suppression. These are exploratory categories, particularly because some patients fall outside the reported study eligibility range. We also calculated the change in CD4 count by subtracting each patient's baseline measurement from their week-20 and week-96 measurement.
 
-We excluded redundant treatment and prior-therapy indicators, retaining the four-level treatment assignment and three-level prior-therapy history variables. We also omitted weight, gender, recent Drug A use, and infection-route indicators to maintain a parsimonious model. Variables measured after treatment began, such as week-20 CD8, treatment discontinuation, and clinical events, were excluded as baseline adjustment covariates because they may be affected by treatment assignment.
+We excluded redundant treatment and prior-therapy indicators, retaining the four-level treatment assignment and three-level prior-therapy history variables. We also omitted recent Drug A use, which is largely redundant with prior therapy, and the infection-route indicators, which describe how patients were infected and not the state of their disease. Variables measured after treatment began, such as week-20 CD8, treatment discontinuation, and clinical events, were excluded as baseline adjustment covariates because they may be affected by treatment assignment.
 
 ## 2.2: Interesting Values, Missing Data, and Transformations
 
 ```{r}
 #| label: fig-dist
 #| echo: false
+#| message: false
+#| warning: false
 #| fig-width: 6.2
 #| fig-height: 2.5
-#| fig-cap: "Baseline CD4 includes values outside the reported eligibility range, while week-20 CD4 is moderately right-skewed."
+#| fig-cap: "The change in CD4 from baseline is roughly symmetric at both 20 and 96 weeks, with only slight right skew."
 
-# Remove the three observations with baseline CD4 values of 0.
+# Exclude three unusual baseline-zero measurements for the main analysis.
+# Their status as recording errors is unverified; assess sensitivity below.
 hiv_clean <- hiv %>% filter(cd4 > 0)
 
-p11 <- ggplot(hiv_clean, aes(x = cd4.20)) +
-  geom_histogram(color = "lightblue", bins = 30) +
-  labs(title = "Week-20 CD4 Count", x = "CD4 count (cells/mm^3)", y = "Number of patients")
+p11 <- ggplot(hiv_clean, aes(x = cd4_change)) +
+  geom_histogram(fill = "lightblue", color = "grey40", bins = 30) +
+  geom_vline(xintercept = 0, linetype = "dashed") +
+  labs(title = "Change in CD4, Baseline to Week 20",
+       x = "CD4 change (cells/mm^3)", y = "Number of patients")
 
-p12 <- ggplot(hiv_clean, aes(x = cd4)) +
-  geom_histogram(color = "lightblue", bins = 30) +
-  labs(title = "Baseline CD4 Count", x = "CD4 count (cells/mm^3)", y = "Number of patients")
-
-p21 <- ggplot(hiv_clean, aes(x = cd8)) +
-  geom_histogram(color = "lightblue", bins = 30) +
-  labs(title = "Baseline CD8 Count", x = "CD8 count (cells/mm^3)", y = "Number of patients")
-
-p22 <- ggplot(hiv_clean, aes(x = factor(karnof))) +
-  geom_bar(fill = "grey", color = "lightblue") +
-  labs(title = "Karnofsky Score", x = "Karnofsky score", y = "Number of patients")
+p12 <- ggplot(filter(hiv_clean, !is.na(cd4_change96)), aes(x = cd4_change96)) +
+  geom_histogram(fill = "lightblue", color = "grey40", bins = 30) +
+  geom_vline(xintercept = 0, linetype = "dashed") +
+  labs(title = "Change in CD4, Baseline to Week 96",
+       x = "CD4 change (cells/mm^3)", y = "Number of patients")
 
 (p11 + p12) &
   theme_minimal(base_size = 9)
 ```
 
-Figure 1 shows that week-20 CD4 is moderately right-skewed, while baseline CD4 ranges from 70 to 1,199 cells/mm³ after excluding zero observations. Although the study description specifies an entry range of 200–500 cells/mm³, 377 observations in the original dataset fall outside that range. The reason for this discrepancy is unclear, so we retain these observations apart from the three baseline-zero records excluded for the logarithmic model.
-
-Three patients have baseline CD4 counts recorded as zero. These measurements are unusual, but we cannot establish that they are data-entry errors. Because our regression uses natural logarithm of baseline CD4 count, we exclude these observations from the primary analysis, leaving 2,136 patients. This exclusion is a modeling decision rather than a verified correction to the dataset.
-
-We considered a logarithmic transformation of week-20 CD4 to reduce skewness and evaluated its suitability using residual diagnostics. We model the natural logarithm of the CD4 count after adding one to retain zero outcomes and log baseline CD4 to account for its relationship with subsequent immune response. Baseline CD8 is right-skewed, but we leave it untransformed since linear regression does not require predictors to be normally distributed, and Karnofsky score is retained on its original scale.
+Figure 1 shows that the change in CD4 is roughly symmetric at both 20 and 96 weeks, with only slight right skew. Since linear regression requires the errors, not the response, to be approximately normal, we do not transform it and instead check the errors in Section 3. Although the study description specifies an entry range of 200–500 cells/mm³, 377 observations in the original dataset fall outside that range. The reason for this discrepancy is unclear, so we retain these observations, apart from three patients with baseline CD4 recorded as zero. Because the origins of these unusual values cannot be verified, we exclude them from the primary analysis (2,136 patients) and assess the effect of including them in a sensitivity analysis.
 
 ```{r}
 #| label: fig-missing
 #| echo: false
-#| fig-width: 5.8
-#| fig-height: 2.5
-#| fig-cap: "Week-96 CD4 missingness differs by treatment discontinuation."
-hiv_clean %>%
+#| fig-width: 6.5
+#| fig-height: 2.6
+#| fig-cap: "Week-96 CD4 missingness differs by treatment discontinuation (left), and patients missing week-96 CD4 had slightly smaller CD4 gains at week 20 (right)."
+p_miss <- hiv_clean %>%
   mutate(off = factor(offtreat, 0:1, c("Stayed on treatment", "Went off treatment"))) %>%
   group_by(arm, off) %>%
   summarise(pct_missing = mean(is.na(cd4.96)), .groups = "drop") %>%
   ggplot(aes(x = arm, y = pct_missing, fill = off)) +
-  scale_y_continuous(labels = scales::percent, limits = c(0, 1)) +
   geom_col(position = "dodge") +
-  labs(x = NULL, y = "Percent missing week-96 CD4", fill = NULL) +
-  scale_x_discrete(labels = c("A", "A+B", "A+C", "B")) +
-theme_minimal(base_size = 9) +
-theme(
-  legend.position = "bottom",
-  legend.text = element_text(size = 8),
-  legend.title = element_text(size = 8)
-)
+  scale_y_continuous(labels = scales::percent, limits = c(0, 1)) +
+  labs(x = NULL, y = "% missing week-96 CD4", fill = NULL) +
+  theme_minimal(base_size = 9) +
+  theme(legend.position = "bottom", axis.text.x = element_text(angle = 20, hjust = 1))
+
+p_dens <- hiv_clean %>%
+  mutate(missing96 = factor(is.na(cd4.96), c(FALSE, TRUE),
+                            c("Week-96 CD4 observed", "Week-96 CD4 missing"))) %>%
+  ggplot(aes(x = cd4_change, fill = missing96)) +
+  geom_density(alpha = 0.5) +
+  coord_cartesian(xlim = c(-400, 500)) +
+  labs(x = "Change in CD4, baseline to week 20 (cells/mm^3)", y = "Density", fill = NULL) +
+  theme_minimal(base_size = 9) +
+  theme(legend.position = "bottom")
+
+p_miss + p_dens
 ```
 
-Week-96 CD4 is missing for 797 of the 2,139 patients. Figure 2 shows that missingness is associated with treatment discontinuation: approximately 66% of patients who went off treatment lack week-96 measurements, compared with 21% of those who remained on treatment. After excluding the three baseline-zero observations, our week-96 regression includes 1,339 patients with observed CD4 values. Because missingness is not random with respect to treatment discontinuation, the week-96 estimates may be affected by selection bias and cannot necessarily be generalized to all randomized patients.
+Week-96 CD4 is missing for 797 of the 2,139 patients. Figure 2 shows that missingness is associated with treatment discontinuation: approximately 66% of patients who went off treatment lack week-96 measurements, compared with 21% of those who remained on treatment. The data do not record why patients stopped treatment, but those who did had lower baseline CD4 (median 308 vs. 356 cells/mm$^3$), were more often symptomatic (21% vs. 15%), and gained less CD4 by week 20 (5 vs. 29 cells/mm$^3$), which is consistent with less favorable health profiles among those who discontinued treatment. The reasons for stopping treatment were not recorded. Consistent with this, patients missing week-96 CD4 had smaller week-20 gains (mean 12 vs. 25 cells/mm$^3$, p = 0.01). After excluding the three baseline-zero observations, our week-96 regression includes 1,339 patients with observed CD4 values. Because missingness is not random with respect to treatment discontinuation, the week-96 estimates may be affected by selection bias and cannot necessarily be generalized to all randomized patients.
 
 ## 2.3: Limitations of the Data
 
@@ -129,7 +137,7 @@ The sample is approximately 83% male and 71% white, limiting the generalizabilit
 
 ## 2.4: Relationships Between Variables
 
-Week-20 CD4 is strongly correlated with baseline CD4 (r = 0.59), supporting its inclusion as an adjustment variable. The correlations with age, baseline CD8, and Karnofsky score are considerably weaker. We therefore prioritize baseline CD4, along with patient characteristics relevant to our research questions, in the regression models.
+To decide which variables to include, we consider which could be confounders and which are variables of interest, rather than which are most strongly related to the response. Symptom status, baseline CD4 stage, and prior therapy are variables of interest, since our questions ask whether the treatment effect depends on them. The remaining baseline variables are included to account for differences between patients and improve the precision of our estimates.
 
 
 ```{r}
@@ -154,59 +162,60 @@ change_hist <- ggplot(hiv_clean, aes(x = history, y = cd4_change)) +
 change_arm + change_hist
 ```
 
-Since treatment was randomly assigned, the four groups are nearly identical in age, baseline CD4, symptoms, and prior therapy, so other variables cannot confound the comparison. Figure 3 compares treatment and prior therapy groups using cd4_change, which is the change in CD4 cell counts from the baseline to week-20. We see that patients on Drug A alone lost an average of 17 cells/mm$^3$, while those on Drugs A + B, Drug B alone, and Drugs A + C gained 52, 27, and 19 cells/mm$^3$, respectively. We also notice patients with no prior therapy gained 40 cells/mm$^3$, compared with 5 to 8 for those with prior therapy, indicating that prior therapy is an important covariate.
+Random assignment reduces systematic differences in baseline characteristics between treatment groups, although it does not guarantee perfect balance. We also checked the observed week-96 subset for major baseline differences across treatment arms; this does not remove selection bias from missing outcomes. Figure 3 compares treatment and prior therapy groups using the change in CD4 count from baseline to week 20. We see that patients on Drug A alone lost an average of 17 cells/mm$^3$, while those on Drugs A + B, Drug B alone, and Drugs A + C gained 52, 27, and 19 cells/mm$^3$, respectively. We also notice patients with no prior therapy gained 40 cells/mm$^3$, compared with 5 to 8 for those with prior therapy, indicating that prior therapy is an important covariate.
 
 ## 2.5: Potential Interactions
 
 ```{r}
 #| echo: false
 #| label: fig-interactions
-#| fig-width: 6
-#| fig-height: 4.8
+#| fig-width: 7
+#| fig-height: 5.2
 #| message: false
-#| fig-cap: "Patients on Drug A alone have the smallest mean CD4 change in every symptom and prior therapy group, and lines are roughly parallel, suggesting the interactions aren't particularly strong."
-p1 <- hiv_clean %>%
-  group_by(arm, symptom_f) %>%
-  summarise(mean_change = mean(cd4_change), .groups = "drop") %>%
-  ggplot(aes(x = symptom_f, y = mean_change, color = arm, group = arm)) +
-  geom_point(size = 2) +
-  geom_line() +
-  geom_hline(yintercept = 0, linetype = "dashed") +
-  scale_color_manual(values = arm_cols) +
-  labs(x = "Symptom status at baseline", y = "Mean CD4 change (cells/mm^3)",
-       color = "Treatment", title = "Mean CD4 Change by Symptom Status and Treatment") +
-  theme_minimal()
+#| fig-cap: "Mean CD4 change (±1 standard error) by treatment within each patient group. At week 20 (top), Drug A alone has the lowest mean in nearly every group and the lines are roughly parallel across symptom and prior therapy groups but less so across baseline CD4 stages. At week 96 (bottom), the error bars are much wider, especially for symptomatic patients and the smaller CD4 stages."
+int_plot <- function(data, outcome, group, xlab, title) {
+  data %>%
+    filter(!is.na(.data[[outcome]])) %>%
+    group_by(arm, .data[[group]]) %>%
+    summarise(m = mean(.data[[outcome]]),
+              se = sd(.data[[outcome]]) / sqrt(n()), .groups = "drop") %>%
+    ggplot(aes(x = .data[[group]], y = m, color = arm, group = arm)) +
+    geom_hline(yintercept = 0, linetype = "dashed") +
+    geom_line(position = position_dodge(0.3)) +
+    geom_point(size = 1.5, position = position_dodge(0.3)) +
+    geom_errorbar(aes(ymin = m - se, ymax = m + se), width = 0.15,
+                  position = position_dodge(0.3)) +
+    scale_color_manual(values = arm_cols) +
+    labs(x = xlab, y = "Mean CD4 change", color = "Treatment", title = title) +
+    theme_minimal(base_size = 8) +
+    theme(axis.text.x = element_text(angle = 20, hjust = 1))
+}
 
-p2 <- hiv_clean %>%
-  group_by(arm, history) %>%
-  summarise(mean_change = mean(cd4_change), .groups = "drop") %>%
-  ggplot(aes(x = history, y = mean_change, color = arm, group = arm)) +
-  geom_point(size = 2) +
-  geom_line() +
-  geom_hline(yintercept = 0, linetype = "dashed") +
-  scale_color_manual(values = arm_cols) +
-  labs(x = "Prior HIV therapy", y = "Mean CD4 change (cells/mm^3)",
-       color = "Treatment", title = "Mean CD4 Change by Prior Therapy and Treatment") +
-  theme_minimal()
-
-p1 / p2
+p_top <- int_plot(hiv_clean, "cd4_change", "symptom_f", "Symptom status", "Week 20") +
+  int_plot(hiv_clean, "cd4_change", "stage", "Baseline CD4 group", "Week 20") +
+  int_plot(hiv_clean, "cd4_change", "history", "Prior HIV therapy", "Week 20")
+p_bottom <- int_plot(hiv_clean, "cd4_change96", "symptom_f", "Symptom status", "Week 96") +
+  int_plot(hiv_clean, "cd4_change96", "stage", "Baseline CD4 group", "Week 96") +
+  plot_spacer()
+((p_top / p_bottom) + plot_layout(guides = "collect")) &
+  theme(legend.position = "bottom")
 ```
 
-We examine two potential interactions: the interaction between treatment assignment and baseline symptom status, and the interaction between treatment assignment and prior HIV therapy history. These interactions test whether the benefit of treatment depends on a patient’s disease stage or prior drug exposure, which are two of our research questions.
+We examine three potential interactions: the interaction between treatment assignment and baseline symptom status, the interaction between treatment assignment and baseline CD4 stage, and the interaction between treatment assignment and prior HIV therapy history. These interactions test whether the benefit of treatment depends on a patient’s disease stage or prior drug exposure, which are two of our research questions.
 
-In both graphs of Figure 4, patients taking Drug A alone lost CD4 cells on average, Drug B alone and Drugs A + C gained a moderate amount, and Drugs A + B gained the most. Symptomatic patients gained slightly less than asymptomatic patients on every treatment, and patients with prior HIV therapy gained less than those without it, regardless of treatment. Since the lines are roughly parallel, the advantage of each treatment over Drug A alone appears similar across symptom and prior therapy groups. This shows that these interactions may be weak. The one exception to this is Drugs A + C, which gained almost nothing among patients with 1–52 weeks of prior therapy.
+In week-20 graphs of Figure 4, patients taking Drug A alone lost CD4 cells on average, Drug B alone and Drugs A + C gained a moderate amount, and Drugs A + B gained the most. Symptomatic patients gained slightly less than asymptomatic patients on every treatment, and patients with prior HIV therapy gained less than those without it, regardless of treatment. Since the lines are roughly parallel, the advantage of each treatment over Drug A alone appears similar across symptom and prior therapy groups. This shows that these interactions may be weak. The one exception to this is Drugs A + C, which gained almost nothing among patients with 1–52 weeks of prior therapy. Across baseline CD4 stages, the lines are less parallel: among patients starting at 500 or above, every group lost CD4, and Drug B alone lost the least. At week 96, the error bars are much wider, especially for symptomatic patients and the smaller CD4 stages, so the plot alone cannot show whether the lasting benefit differs by disease stage.
 
 Since these interactions directly address our research questions, we test them formally with partial F-tests in Sections 3 and 4.
 
 # 3. Methods
 
-We used multiple linear regression (ANCOVA) to compare immune responses across the four randomized HIV treatment regimens. Our primary outcome was CD4 count at 20 weeks, with Drug A alone serving as the reference treatment. We adjusted for baseline CD4 count because it strongly predicts subsequent immune response, and included prior HIV therapy and baseline symptom status because these directly address our research questions. We also adjusted for age, Karnofsky functional score, race, baseline CD8 count, and previous use of HIV drugs other than Drug A. Because treatment assignment was randomized, these baseline adjustments primarily improve precision rather than correct for treatment-selection confounding. We excluded treatment discontinuation because it occurred after randomization and may have been affected by treatment assignment.
+We used multiple linear regression (ANCOVA) to compare immune responses across the four randomized HIV treatment regimens. Our primary outcome was the change in CD4 count from baseline to 20 weeks, with Drug A alone serving as the reference treatment. We included baseline CD4 category, prior HIV therapy, and baseline symptom status because these directly address our research questions. We used the middle baseline-CD4 category as the reference. We also adjusted for age, Karnofsky functional score, gender, weight, race, baseline CD8 count, and previous use of HIV drugs other than Drug A. We included the Karnofsky score because it measures day-to-day functioning, a different aspect of disease severity than symptoms, and the two are only weakly correlated (r = −0.11). Because treatment assignment was randomized, these baseline adjustments primarily improve precision rather than correct for treatment-selection confounding. We excluded treatment discontinuation because it occurred after randomization and may have been affected by treatment assignment.
 
-We applied a natural logarithm transformation to follow-up CD4 counts after adding one to accommodate zero measurements and reduce skewness. Baseline CD4 was also log-transformed, requiring the exclusion of three observations with zero baseline counts. Because these measurements have not been confirmed as recording errors, their exclusion represents a limitation. The primary analysis therefore included 2,136 patients. Exponentiating treatment coefficients provides adjusted ratios on the transformed outcome scale, which approximate relative differences in CD4 counts for typical positive measurements. We examined residual-versus-fitted, normal Q-Q, scale-location, and leverage plots. Because the transformation did not completely eliminate nonconstant residual variance, we calculated HC3-robust standard errors and confidence intervals for coefficient inference.
+We modeled changes in CD4 on their original scale so treatment coefficients represent adjusted differences in CD4 improvement, measured in cells/mm$^3$, relative to Drug A alone. The primary analysis included 2,136 patients. We examined residual-versus-fitted, normal Q-Q, and scale-location plots. We report HC3-robust standard errors and confidence intervals to reduce sensitivity to possible nonconstant residual variance.
 
-To investigate whether treatment effectiveness differed by baseline symptom status or prior HIV therapy, we fitted two additional models that separately included interactions between treatment assignment and each characteristic. We compared these models against the main week-20 regression using partial F-tests, where the null hypothesis was that the additional interaction terms provided no improvement in model fit. These conventional tests assume constant residual variance. Because our diagnostics suggested otherwise, we also performed joint F-tests using HC3-robust standard errors as a sensitivity check. Both approaches led to the same conclusions. We also tested the overall contribution of treatment assignment and retained the simpler additive model when the interaction tests did not provide convincing evidence of effect modification.
+To investigate whether treatment effectiveness differed by baseline symptom status, baseline CD4 stage, or prior HIV therapy, we fitted three additional models that separately included interactions between treatment assignment and each characteristic. We compared these models against the main week-20 regression using partial F-tests, where the null hypothesis was that the additional interaction terms provided no improvement in model fit. We also tested the overall contribution of treatment assignment and compared Drugs A + B directly against the other alternatives using robust pairwise contrasts. Conventional partial F-tests assume constant residual variance, so we repeated interaction tests using HC3-robust joint Wald F-tests. Because several interactions were examined, we interpreted marginal findings cautiously and retained the additive model when effect modification was not supported robustly.
 
-For longer-term response, we fitted the same ANCOVA specification with CD4 count at 96 weeks as the response. We used the logarithm of week-96 CD4 count after adding one because two observed week-96 CD4 values equal zero, and an unmodified logarithm of week-96 CD4 count model would fail. This analysis includes the 1,339 patients with observed week-96 CD4 measurements. Because 797 patients lack week-96 CD4 measurements, and observation is associated with treatment discontinuation, this complete-case model is exploratory and cannot establish sustained benefit for everyone originally randomized. We also tested whether week-96 treatment differences varied by baseline symptom status, using the same partial F-test and HC3-robust check. As a sensitivity check, we repeated the week-96 model using the 1,337 strictly positive observed values.
+For longer-term response, we fitted the same model with the change in CD4 from baseline to 96 weeks as the response. This analysis includes the 1,339 patients with observed week-96 CD4 measurements. Because 797 patients lack week-96 CD4 measurements, and observation is associated with treatment discontinuation, this complete-case model is exploratory and cannot establish sustained benefit for everyone originally randomized. We also tested whether week-96 treatment differences varied by baseline symptom status or baseline CD4 stage, and examined exploratory comparisons in the higher-baseline-CD4 group. We also examined whether the main findings were sensitive to including the three unusual baseline-zero observations or adjusting for baseline CD4 continuously.
 
 ```{r}
 #| label: model-hiv-ancova
@@ -215,61 +224,77 @@ For longer-term response, we fitted the same ANCOVA specification with CD4 count
 #| warning: false
 library(sandwich)
 
-hiv_clean <- hiv_clean %>%
-  mutate(log_cd4 = log(cd4),
-         log_cd4_20 = log(cd4.20 + 1),
-         log_cd4_96 = log(cd4.96 + 1))
+hiv_clean <- hiv_clean %>% mutate(stage = relevel(stage, ref = "200-499"))
+hiv_96 <- hiv_clean %>% filter(!is.na(cd4.96))
 
-mod_20 <- lm(log_cd4_20 ~ arm + log_cd4 + history + symptom_f + age + karnof + race + cd8 + oprior,
+mod_20 <- lm(cd4_change ~ arm + stage + symptom_f + history + age + karnof +
+               gender + race + wt + cd8 + oprior,
              data = hiv_clean)
-mod_symp <- update(mod_20, . ~ . + arm:symptom_f)
-mod_hist <- update(mod_20, . ~ . + arm:history)
 mod_20_noarm <- update(mod_20, . ~ . - arm)
+mod_symp  <- update(mod_20, . ~ . + arm:symptom_f)
+mod_stage <- update(mod_20, . ~ . + arm:stage)
+mod_hist  <- update(mod_20, . ~ . + arm:history)
 
-mod_96 <- lm(log_cd4_96 ~ arm + log_cd4 + history + symptom_f + age + karnof +
-               race + cd8 + oprior,
-             data = hiv_clean)
+mod_96 <- lm(cd4_change96 ~ arm + stage + symptom_f + history + age + karnof +
+               gender + race + wt + cd8 + oprior,
+             data = hiv_96)
 mod_96_noarm <- update(mod_96, . ~ . - arm)
-mod_96_positive <- lm(log(cd4.96) ~ arm + log_cd4 + history + symptom_f + age + karnof +
-                        race + cd8 + oprior,
-                      data = hiv_clean %>% filter(!is.na(cd4.96), cd4.96 > 0))
+mod_96_symp  <- update(mod_96, . ~ . + arm:symptom_f)
+mod_96_stage <- update(mod_96, . ~ . + arm:stage)
 
-test_20_treatment <- anova(mod_20_noarm, mod_20)
-test_symp <- anova(mod_20, mod_symp)
-test_hist <- anova(mod_20, mod_hist)
-test_96_treatment <- anova(mod_96_noarm, mod_96)
+test_20_treatment <- anova(mod_20_noarm, mod_20)   # F(3, 2120) = 33.67, p < 0.001
+test_symp  <- anova(mod_20, mod_symp)              # F(3, 2117) = 0.23, p = 0.875
+test_stage <- anova(mod_20, mod_stage)             # F(6, 2114) = 2.18, p = 0.042
+test_hist  <- anova(mod_20, mod_hist)              # F(6, 2114) = 0.41, p = 0.873
+test_96_treatment <- anova(mod_96_noarm, mod_96)   # F(3, 1323) = 17.72, p < 0.001
+test_96_symp  <- anova(mod_96, mod_96_symp)        # F(3, 1320) = 0.32, p = 0.811
+test_96_stage <- anova(mod_96, mod_96_stage)       # F(6, 1317) = 1.45, p = 0.192
 
-robust_joint <- function(model, terms) {
-  selected <- grep(terms, names(coef(model)), fixed = TRUE)
-  estimates <- coef(model)[selected]
-  covariance <- sandwich::vcovHC(model, type = "HC3")
-  covariance <- covariance[selected, selected, drop = FALSE]
-
-  df1 <- length(selected)
-  df2 <- df.residual(model)
-  F_value <- as.numeric(
-    t(estimates) %*% solve(covariance, estimates)
-  ) / df1
-
-  tibble(
-    F = F_value,
-    df1 = df1,
-    df2 = df2,
-    p_value = pf(F_value, df1, df2, lower.tail = FALSE)
-  )
+# HC3 joint Wald F-test of all coefficients for a single added interaction.
+robust_joint <- function(model) {
+  ix <- grep(":", names(coef(model)), fixed = TRUE)
+  stopifnot(length(ix) > 0)
+  b <- coef(model)[ix]
+  V <- sandwich::vcovHC(model, type = "HC3")[ix, ix, drop = FALSE]
+  fval <- as.numeric(crossprod(b, solve(V, b))) / length(ix)
+  tibble(F = fval, df1 = length(ix), df2 = df.residual(model),
+         p.value = pf(fval, length(ix), df.residual(model), lower.tail = FALSE))
 }
+robust_symp <- robust_joint(mod_symp)
+robust_stage <- robust_joint(mod_stage)
+robust_hist <- robust_joint(mod_hist)
+robust_96_symp <- robust_joint(mod_96_symp)
+robust_96_stage <- robust_joint(mod_96_stage)
 
-robust_symp <- robust_joint(mod_symp, ":")
-robust_hist <- robust_joint(mod_hist, ":")
+# HC3-robust direct comparison of two treatment coefficients.
+robust_pairwise <- function(model, first, second) {
+  b <- coef(model)
+  V <- sandwich::vcovHC(model, type = "HC3")
+  stopifnot(first %in% names(b), second %in% names(b))
+  L <- setNames(rep(0, length(b)), names(b))
+  L[first] <- 1
+  L[second] <- -1
+  est <- as.numeric(sum(L * b))
+  se <- sqrt(as.numeric(t(L) %*% V %*% L))
+  df <- df.residual(model)
+  tibble(estimate = est, lower = est - qt(0.975, df) * se,
+         upper = est + qt(0.975, df) * se,
+         p.value = 2 * pt(-abs(est / se), df))
+}
+pair_ab_ac <- robust_pairwise(mod_20, "armDrugs A + B", "armDrugs A + C")
+pair_ab_b <- robust_pairwise(mod_20, "armDrugs A + B", "armDrug B alone")
 
-mod_96_symp <- update(mod_96, . ~ . + arm:symptom_f)
-test_96_symp <- anova(mod_96, mod_96_symp)
-robust_96_symp <- robust_joint(mod_96_symp, ":")
+# Sensitivity analyses: unusual baseline-zero records and continuous baseline CD4.
+hiv_all <- hiv %>% mutate(stage = relevel(stage, ref = "200-499"))
+mod_20_all <- update(mod_20, data = hiv_all)
+mod_96_all <- update(mod_96, data = filter(hiv_all, !is.na(cd4.96)))
+mod_20_continuous <- update(mod_20, . ~ . + cd4)
+mod_96_continuous <- update(mod_96, . ~ . + cd4)
 
 stopifnot(nobs(mod_20) == 2136, nobs(mod_96) == 1339,
-          nobs(mod_96_positive) == 1337)
+          nobs(mod_20_all) == 2139, nobs(mod_96_all) == 1342)
 
-# HC3-robust coefficient table for the instructor's tbl_regression() template.
+# Coefficient table helper used by the tables in Section 4.
 tidy_hc3 <- function(x, ...) {
   b <- coef(x)
   se <- sqrt(diag(sandwich::vcovHC(x, type = "HC3")))
@@ -286,57 +311,64 @@ tidy_hc3 <- function(x, ...) {
 #| label: fig-model-diagnostics
 #| echo: false
 #| fig-width: 7
-#| fig-height: 4.5
-#| fig-cap: "Residual-versus-fitted and Q-Q diagnostics for the week-20 and week-96 ANCOVA models."
-oldpar <- par(mfrow = c(2, 2), mar = c(4, 4, 2.5, 1))
-
-plot(mod_20, which = 1,
-     caption = c("Week 20: Residuals vs Fitted", "Week 20: Normal Q-Q"),
-     sub.caption = "")
-plot(mod_20, which = 2,
-     caption = c("Week 20: Residuals vs Fitted", "Week 20: Normal Q-Q"),
-     sub.caption = "")
-plot(mod_96, which = 1,
-     caption = c("Week 96: Residuals vs Fitted", "Week 96: Normal Q-Q"),
-     sub.caption = "")
-plot(mod_96, which = 2,
-     caption = c("Week 96: Residuals vs Fitted", "Week 96: Normal Q-Q"),
-     sub.caption = "")
+#| fig-height: 4.2
+#| fig-cap: "Residual diagnostics for the week-20 (top) and week-96 (bottom) models: residuals versus fitted values, normal Q-Q, and scale-location plots. Residuals show no curvature and roughly constant spread, with a somewhat heavy upper tail."
+oldpar <- par(mfrow = c(2, 3), mar = c(3.5, 3.5, 2.2, 0.7),
+              mgp = c(2.0, 0.6, 0))
+for (w in c("20", "96")) {
+  m <- if (w == "20") mod_20 else mod_96
+  # plot.lm accepts character captions; avoid lists here.
+  captions <- c(paste0("Week ", w, ": Residuals vs Fitted"),
+                paste0("Week ", w, ": Normal Q-Q"),
+                paste0("Week ", w, ": Scale-Location"),
+                "Cook's distance", "Residuals vs Leverage", "Cook's distance")
+  plot(m, which = 1, caption = captions, sub.caption = "", id.n = 0)
+  plot(m, which = 2, caption = captions, sub.caption = "", id.n = 0)
+  plot(m, which = 3, caption = captions, sub.caption = "", id.n = 0)
+}
 par(oldpar)
-
 ```
 
-The regression diagnostics from Figure 5 indicated departures from constant residual variance in both models, despite the logarithmic transformation. The week-96 model also exhibited more substantial departures from normality, particularly in the lower tail. We therefore used HC3-robust standard errors and confidence intervals for coefficient inference. However, these adjustments do not eliminate potential model misspecification or the selection bias associated with missing week-96 measurements.
+The residual plots in Figure 5 do not suggest pronounced curvature, although the Q-Q plots show some departures from normality in the tails. The scale-location plots suggest roughly stable variability, but cannot rule out heteroskedasticity; HC3-robust inference provides a precautionary check. These diagnostics cannot resolve selection bias from missing week-96 outcomes: if patients lost to follow-up responded differently across regimens, the observed long-term treatment comparisons may be biased.
 
 # 4. Results
 
 ## 4.1. Week-20 treatment effectiveness
 
-The adjusted week-20 model showed a significant overall treatment difference, F(3, 2123) = 36.52, p < 0.001. From Table 2, we see that relative to Drug A alone, the adjusted geometric mean of week-20 CD4 count after adding one was 22.1% higher with Drugs A + B (HC3-robust 95% CI: 17.2% to 27.1%), 12.8% higher with Drugs A + C (95% CI: 8.7% to 17.0%), and 13.1% higher with Drug B alone (95% CI: 8.9% to 17.5%). For typical positive CD4 counts, these approximate relative differences in CD4 levels. The model explained 43.6% of the variation in the transformed outcome (R² = 0.436). The full model estimates is shown in Table 1.
+The adjusted regression showed an overall difference in CD4 improvement across treatment groups, $F(3, 2120) = 33.67$, $p < 0.001$. Compared with Drug A alone, Drugs A + B had **69.3 cells/mm$^3$ greater adjusted CD4 improvement** from baseline to week 20 (HC3-robust 95% CI: 55.1 to 83.6). The adjusted differences were **35.7 cells/mm$^3$** for Drugs A + C (95% CI: 23.3 to 48.2) and **42.7 cells/mm$^3$** for Drug B alone (95% CI: 30.2 to 55.2). The model explained approximately 13.9% of the variation in CD4 change ($R^2 = 0.139$). Table 1 presents the full adjusted model; Table 2 summarizes treatment comparisons at both follow-up times.
 
-Drugs A + B produced the largest estimated short-term response. Additional HC3-robust pairwise comparisons confirmed that it significantly outperformed both Drugs A + C and Drug B alone (both p < 0.001). Thus, Drugs A + B demonstrated the strongest short-term immune response, although this does not establish its superiority for long-term clinical outcomes.
+Drugs A + B had the strongest adjusted short-term response. Direct HC3-robust comparisons showed a greater improvement than Drugs A + C by **33.6 cells/mm$^3$** (95% CI: 19.0 to 48.2) and Drug B alone by **26.6 cells/mm$^3$** (95% CI: 11.9 to 41.4; both $p < 0.001$). These differences support Drugs A + B as the strongest regimen for early CD4 improvement in this trial, not necessarily for longer-term clinical outcomes.
 
 ```{r}
 #| label: tbl-week20-regression
-#| tbl-cap: "Adjusted associations with week-20 CD4 response. Estimates use the natural-log scale, with HC3-robust 95% confidence intervals."
+#| tbl-cap: "Adjusted week-20 CD4 change (cells/mm³) by treatment and baseline characteristics; HC3-robust 95% confidence intervals. Drug A alone, baseline CD4 200–499, no prior HIV therapy, and asymptomatic status are reference categories."
 #| echo: false
 #| results: asis
 tbl_regression(
   mod_20,
   tidy_fun = tidy_hc3,
   intercept = FALSE,
-  label = list(arm ~ "Treatment assignment", log_cd4 ~ "Log-transformed baseline CD4 count",
-               history ~ "Prior HIV therapy", symptom_f ~ "Baseline symptom status",
-               age ~ "Age", karnof ~ "Karnofsky score", race ~ "Race (non-white vs. white)", 
-               cd8 ~ "Baseline CD8 count (cells/mm^3)",oprior ~ "Prior non-Drug A therapy"),
+  label = list(
+    arm ~ "Treatment assignment",
+    stage ~ "Baseline CD4 group",
+    symptom_f ~ "Baseline symptom status",
+    history ~ "Prior HIV therapy",
+    age ~ "Age (years)",
+    karnof ~ "Karnofsky functional score",
+    gender ~ "Gender (male vs. female)",
+    race ~ "Race (non-white vs. white)",
+    wt ~ "Baseline weight (kg)",
+    cd8 ~ "Baseline CD8 count (cells/mm³)",
+    oprior ~ "Prior non-Drug A therapy"
+  ),
   estimate_fun = purrr::partial(style_sigfig, digits = 3),
-  pvalue_fun = purrr::partial(style_sigfig, digits = 4)
+  pvalue_fun = function(x) ifelse(x < 0.001, "<0.001", sprintf("%.3f", x))
 )
 ```
 
 ```{r}
 #| label: tbl-week20-96-effects
-#| tbl-cap: "Adjusted percentage differences in the geometric mean of CD4 count plus one, relative to Drug A alone, with HC3-robust 95% confidence intervals."
+#| tbl-cap: "Adjusted mean differences in CD4 change (cells/mm³) versus Drug A alone, with HC3-robust 95% confidence intervals. Week-96 comparisons include only observed follow-up outcomes."
 #| echo: false
 #| results: asis
 bind_rows(
@@ -344,68 +376,34 @@ bind_rows(
   tidy_hc3(mod_96) %>% mutate(Week = "96")
 ) %>%
   filter(str_starts(term, "arm")) %>%
-  transmute(Week,
-            Treatment = str_remove(term, "^arm"),
-            `Adjusted difference` = sprintf("%+.1f%%", 100 * expm1(estimate)),
-            `95% CI` = sprintf("%+.1f%% to %+.1f%%",
-                               100 * expm1(conf.low), 100 * expm1(conf.high)),
-            `p-value` = format.pval(p.value, digits = 3, eps = 0.001)) %>%
+  transmute(
+    Week,
+    Treatment = str_remove(term, "^arm"),
+    `Adjusted difference` = sprintf("%+.1f", estimate),
+    `95% CI` = sprintf("%.1f to %.1f", conf.low, conf.high),
+    `p-value` = format.pval(p.value, digits = 3, eps = 0.001)
+  ) %>%
   gt()
 ```
 
-## 4.2. Do treatment effects depend on prior therapy or disease stage?
+## 4.2. Do treatment effects depend on prior therapy or disease severity?
 
-We tested whether treatment effectiveness differed by baseline symptom status or prior HIV therapy. Adding treatment-by-symptom interactions did not significantly improve the week-20 model, F(3, 2120) = 0.24, p = 0.868. Table 3 shows that adding treatment-by-prior-therapy interactions also did not improve model fit, F(6, 2117) = 0.58, p = 0.749. HC3-robust joint tests supported these conclusions, with p-values of 0.891 and 0.746, respectively.
+We tested whether relative treatment effectiveness varied with baseline symptoms, prior HIV therapy, or baseline CD4 group. Neither the treatment-by-symptom interaction, $F(3, 2117) = 0.23$, $p = 0.875$, nor the treatment-by-prior-therapy interaction, $F(6, 2114) = 0.41$, $p = 0.873$, improved the week-20 model. HC3-robust joint tests agreed ($p = 0.830$ and $p = 0.862$, respectively). Previous HIV therapy was associated with lower overall CD4 improvement, but we found insufficient evidence that it changed the relative advantage of each regimen.
 
-We therefore retained the simpler model without interactions. Although prior therapy and symptom status may predict overall immune response, we found insufficient evidence that they changed the relative effectiveness of the four treatments.
-
-```{r}
-#| label: tbl-interaction-tests
-#| tbl-cap: "Partial F-tests of treatment interactions in the week-20 ANCOVA."
-#| echo: false
-#| results: asis
-tibble(
-  `Added terms` = c("Treatment x symptoms", "Treatment x prior therapy"),
-  `Numerator df` = c(test_symp$Df[2], test_hist$Df[2]),
-  `Denominator df` = c(test_symp$Res.Df[2], test_hist$Res.Df[2]),
-  `F statistic` = c(test_symp$F[2], test_hist$F[2]),
-  `p-value` = c(test_symp$`Pr(>F)`[2], test_hist$`Pr(>F)`[2])
-) %>%
-  mutate(`F statistic` = round(`F statistic`, 2),
-         `p-value` = signif(`p-value`, 3)) %>%
-  gt()
-```
+The baseline-CD4-group interaction was **marginally significant under the conventional test**, $F(6, 2114) = 2.18$, $p = 0.042$, but not under HC3-robust inference ($p = 0.348$). Because this result is sensitive to the inference method and multiple interactions were examined, we do not consider it convincing evidence of treatment-effect modification by disease stage. The simpler additive model remains our primary specification.
 
 ## 4.3. Week-96 treatment differences and limitations
 
-Among the 1,339 patients with observed week-96 CD4 measurements, treatment assignment remained significantly associated with CD4 response after baseline adjustment, F(3, 1326) = 12.42, p < 0.001. Relative to Drug A alone, the adjusted geometric mean of week-96 CD4 count after adding one was 35.2% higher with Drugs A + B (HC3-robust 95% CI: 20.8% to 51.3%), 34.5% higher with Drugs A + C (95% CI: 20.2% to 50.4%), and 26.2% higher with Drug B alone (95% CI: 12.6% to 41.5%). The model explained 26.7% of the variation in the transformed outcome (R² = 0.267).
+Among the 1,339 patients with recorded week-96 CD4, treatment assignment was associated with CD4 improvement after baseline adjustment, $F(3, 1323) = 17.72$, $p < 0.001$. Relative to Drug A alone, adjusted CD4 improvement was **69.4 cells/mm$^3$ greater** for Drugs A + B (HC3-robust 95% CI: 47.1 to 91.7), **71.1 cells/mm$^3$ greater** for Drugs A + C (95% CI: 49.6 to 92.6), and **55.1 cells/mm$^3$ greater** for Drug B alone (95% CI: 33.6 to 76.7). The model explained approximately 9.9% of the variation in CD4 change ($R^2 = 0.099$). These comparisons do not establish that one alternative was superior to the other alternatives at week 96.
 
-We also tested whether week-96 treatment differences varied by baseline symptom status. The interaction was not statistically significant, F(3, 1323) = 0.94, p = 0.419, and the HC3-robust test supported the same conclusion (p = 0.601). Thus, we found insufficient evidence that longer-term treatment differences varied between symptomatic and asymptomatic patients.
+We also tested whether longer-term treatment differences varied by symptom status or baseline CD4 group. Neither interaction was statistically significant: symptom status, $F(3, 1320) = 0.32$, $p = 0.811$ (HC3-robust $p = 0.774$); baseline CD4 group, $F(6, 1317) = 1.45$, $p = 0.192$ (HC3-robust $p = 0.615$). The highest-baseline-CD4 group included only 146 patients with observed week-96 outcomes, making subgroup comparisons imprecise. We therefore found insufficient evidence that the relative treatment advantages depended on baseline disease severity.
 
-However, 797 week-96 CD4 measurements were missing (37.3% of the randomized sample), with missingness associated with treatment discontinuation. Consequently, these complete-case estimates may be affected by selection bias and cannot establish sustained benefits across all randomized patients. Excluding the two observed zero week-96 counts produced the same treatment ordering but slightly different estimates.
+These findings are limited by **797 missing week-96 CD4 measurements** (37.3% of patients). Missingness was associated with treatment discontinuation and weaker early CD4 improvement, so complete-case results may not represent all randomized patients. Sensitivity analyses retaining the three unusual baseline-zero observations and additionally adjusting for baseline CD4 as a continuous measurement yielded similar overall treatment estimates, but neither resolves possible selection bias in the long-term analysis.
 
-<!--
-```{r}
-#| label: tbl-week96-regression
-#| tbl-cap: "Adjusted associations with week-96 CD4 response among patients with observed measurements. HC3-robust 95% confidence intervals."
-#| echo: false
-#| results: asis
-tbl_regression(
-  mod_96,
-  tidy_fun = tidy_hc3,
-  intercept = FALSE,
-  label = list(arm ~ "Treatment assignment", log_cd4 ~ "Log-transformed baseline CD4 count",
-               history ~ "Prior HIV therapy", symptom_f ~ "Baseline symptom status",
-               age ~ "Age", karnof ~ "Karnofsky score", race ~ "Race (non-white vs. white)",
-               cd8 ~ "Baseline CD8 count (cells/mm^3)", oprior ~ "Prior non-Drug A therapy"),
-  estimate_fun = purrr::partial(style_sigfig, digits = 3),
-  pvalue_fun = purrr::partial(style_sigfig, digits = 4)
-)
-```-->
+# 5. Discussion and Conclusion
 
-# 5. Conclusion
+All three alternatives to Drug A alone produced significantly greater adjusted CD4 improvement at 20 weeks, with Drugs A + B demonstrating the strongest short-term response. Prior HIV therapy was associated with poorer overall immune recovery, but there was no convincing evidence that it altered the relative benefit of the four treatment regimens. Evidence of variation by baseline CD4 group was inconsistent across conventional and robust tests, so we do not draw firm conclusions about stage-specific short-term effects.
 
-Our analysis found significant differences in CD4 response among the four HIV treatment regimens. Drugs A + B produced the largest adjusted week-20 response, while all three alternatives had significantly higher CD4 outcomes than Drug A alone. We found no convincing evidence that these relative treatment benefits differed by prior HIV therapy or baseline symptom status.
+At 96 weeks, all three alternatives continued to show higher adjusted CD4 improvement than Drug A alone **among patients with observed measurements**. We found no statistically significant evidence that these relative differences varied by baseline symptoms or baseline CD4 group. Accordingly, the data do not demonstrate a uniquely superior long-term regimen or greater prolonged benefit specifically for patients with less advanced HIV disease.
 
-Adjusted treatment differences remained evident among patients with observed week-96 CD4 measurements, but substantial missingness associated with treatment discontinuation limits conclusions about sustained benefit. Additional limitations include unusual baseline measurements and the use of CD4 counts rather than direct clinical-event outcomes. Overall, the results favor Drugs A + B for short-term immune response, while stronger longitudinal evidence is needed to establish its long-term clinical superiority.
-
+Substantial week-96 missingness, associated with treatment discontinuation and early response, may bias the longer-term results. In addition, disease stage is represented imperfectly by baseline CD4 categories and symptoms; unusual baseline values and eligibility-range discrepancies add uncertainty. CD4 improvement is an immune marker, not a direct measure of AIDS progression or survival. More complete follow-up and analysis of clinical events would be needed to establish durable clinical benefit. Overall, the evidence favors Drugs A + B for **short-term immune improvement**, while longer-term conclusions remain more limited.
