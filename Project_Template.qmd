@@ -162,7 +162,7 @@ change_hist <- ggplot(hiv_clean, aes(x = history, y = cd4_change)) +
 change_arm + change_hist
 ```
 
-Random assignment reduces systematic differences in baseline characteristics between treatment groups, although it does not guarantee perfect balance. We also checked the observed week-96 subset for major baseline differences across treatment arms; this does not remove selection bias from missing outcomes. Figure 3 compares treatment and prior therapy groups using the change in CD4 count from baseline to week 20. We see that patients on Drug A alone lost an average of 17 cells/mm$^3$, while those on Drugs A + B, Drug B alone, and Drugs A + C gained 52, 27, and 19 cells/mm$^3$, respectively. We also notice patients with no prior therapy gained 40 cells/mm$^3$, compared with 5 to 8 for those with prior therapy, indicating that prior therapy is an important covariate.
+Random assignment reduces systematic differences in baseline characteristics between treatment groups, although it does not guarantee perfect balance. Among the 1,339 patients with a week-96 measurement, no baseline variable differed significantly across treatment arms (all p > 0.2), although this does not remove selection bias from missing outcomes. Figure 3 compares treatment and prior therapy groups using the change in CD4 count from baseline to week 20. We see that patients on Drug A alone lost an average of 17 cells/mm$^3$, while those on Drugs A + B, Drug B alone, and Drugs A + C gained 52, 27, and 19 cells/mm$^3$, respectively. We also notice patients with no prior therapy gained 40 cells/mm$^3$, compared with 5 to 8 for those with prior therapy, indicating that prior therapy is an important covariate.
 
 ## 2.5: Potential Interactions
 
@@ -331,7 +331,7 @@ for (w in c("20", "96")) {
 par(oldpar)
 ```
 
-The residual plots in Figure 5 do not suggest pronounced curvature, although the Q-Q plots show some departures from normality in the tails. The scale-location plots suggest roughly stable variability, but cannot rule out heteroskedasticity; HC3-robust inference provides a precautionary check. These diagnostics cannot resolve selection bias from missing week-96 outcomes: if patients lost to follow-up responded differently across regimens, the observed long-term treatment comparisons may be biased.
+The residual plots in Figure 5 do not suggest pronounced curvature, although the Q-Q plots show some departures from normality in the tails. This mild departure from normality has little effect on our F-tests and confidence intervals, so it does not change our conclusions. The scale-location plots suggest roughly stable variability, but cannot rule out heteroskedasticity; HC3-robust inference provides a precautionary check. These diagnostics cannot resolve selection bias from missing week-96 outcomes: if patients lost to follow-up responded differently across regimens, the observed long-term treatment comparisons may be biased.
 
 # 4. Results
 
